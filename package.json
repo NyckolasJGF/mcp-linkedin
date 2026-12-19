@@ -1,11 +1,12 @@
 {
   "name": "mcp-linkedin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Servidor MCP para publicar posts no seu perfil pessoal do LinkedIn, sempre com sua aprovação",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "tsx src/index.ts",
+    "dev:http": "tsx src/http-local.ts",
     "inspector": "npx @modelcontextprotocol/inspector npx tsx src/index.ts",
     "typecheck": "tsc --noEmit"
   },
