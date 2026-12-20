@@ -4,8 +4,6 @@
 //  - Imagens: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api
 //  - Posts:   https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api
 
-import { readFile } from 'node:fs/promises';
-
 const API = 'https://api.linkedin.com';
 
 // Versão da API (AAAAMM). O LinkedIn desativa versões depois de cerca de um ano;
@@ -18,7 +16,8 @@ function token(): string {
     const t = process.env.LINKEDIN_ACCESS_TOKEN?.trim();
     if (!t) {
         throw new ErroLinkedIn(
-            'LINKEDIN_ACCESS_TOKEN não está definido. Crie o arquivo .env na pasta mcp-linkedin (copiando o .env.example) e coloque o token lá.'
+            'LINKEDIN_ACCESS_TOKEN não está definido. No seu PC: crie o arquivo .env na pasta mcp-linkedin (copiando o .env.example) e coloque o token lá. ' +
+                'Na Vercel: adicione a variável em Settings → Environment Variables e faça um novo deploy.'
         );
     }
     return t;
@@ -35,7 +34,7 @@ function cabecalhosRest(): Record<string, string> {
 async function falhou(resp: Response, etapa: string): Promise<never> {
     const corpo = (await resp.text()).slice(0, 500);
     let dica = '';
-    if (resp.status === 401) dica = ' O token expirou ou é inválido: gere um novo no OAuth 2.0 tools e atualize o .env.';
+    if (resp.status === 401) dica = ' O token expirou ou é inválido: gere um novo no OAuth 2.0 tools e atualize o .env (ou a variável na Vercel).';
     if (resp.status === 403) dica = ' O token não tem a permissão necessária (confira os escopos openid, profile e w_member_social).';
     if (resp.status === 426 || /version/i.test(corpo)) dica += ' Talvez a versão da API tenha sido desativada: ajuste LINKEDIN_VERSION no .env.';
     if (resp.status === 429) dica = ' Limite diário de chamadas atingido. Tente de novo amanhã.';
@@ -53,7 +52,7 @@ export async function buscarPerfil(): Promise<Perfil> {
 }
 
 /** Sobe uma imagem pela Images API e devolve o URN (urn:li:image:...). */
-export async function enviarImagem(autorUrn: string, caminho: string): Promise<string> {
+export async function enviarImagem(autorUrn: string, bytes: Uint8Array, nome: string): Promise<string> {
     const resp = await fetch(`${API}/rest/images?action=initializeUpload`, {
         method: 'POST',
         headers: { ...cabecalhosRest(), 'Content-Type': 'application/json' },
@@ -62,13 +61,12 @@ export async function enviarImagem(autorUrn: string, caminho: string): Promise<s
     if (!resp.ok) await falhou(resp, 'preparar o envio da imagem');
     const { value } = (await resp.json()) as { value: { uploadUrl: string; image: string } };
 
-    const bytes = await readFile(caminho);
     const envio = await fetch(value.uploadUrl, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/octet-stream' },
-        body: bytes
+        body: bytes as BodyInit
     });
-    if (!envio.ok) await falhou(envio, `enviar a imagem ${caminho}`);
+    if (!envio.ok) await falhou(envio, `enviar a imagem ${nome}`);
     return value.image;
 }
 
