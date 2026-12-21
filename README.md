@@ -15,9 +15,11 @@ O servidor funciona de dois jeitos, com as mesmas 3 tools:
 - [Antes de começar](#antes-de-começar)
 - [Modo remoto (Vercel + claude.ai)](#modo-remoto-vercel--claudeai)
 - [Modo local (Claude Desktop)](#modo-local-claude-desktop)
+- [Modo local com Docker](#modo-local-com-docker)
 - [Manutenção](#manutenção)
 - [Problemas comuns](#problemas-comuns)
 - [Para quem for mexer no código](#para-quem-for-mexer-no-código)
+- [CI (GitHub Actions)](#ci-github-actions)
 
 ## Como usar no dia a dia
 
@@ -219,6 +221,33 @@ Se der erro, os registros ficam em `%APPDATA%\Claude\logs\mcp-server-linkedin.lo
 
 > Se você usa o conector remoto **e** o servidor local no Claude Desktop ao mesmo tempo, vai ver as tools duas vezes. Deixe só um dos dois ligado.
 
+## Modo local com Docker
+
+Dá para rodar o modo local dentro de um container, sem instalar Node no PC. Só precisa do [Docker Desktop](https://www.docker.com/products/docker-desktop/) e do arquivo `.env` com o token (passo 2 do modo local).
+
+```powershell
+docker build -t mcp-linkedin .
+docker run -i --rm --env-file .env mcp-linkedin
+```
+
+O `-i` é obrigatório: no modo stdio o Claude conversa com o servidor pelo terminal. O token entra só na hora de rodar (`--env-file`), nunca dentro da imagem, e o container não roda como root.
+
+Para o Claude Desktop usar o container, troque o bloco do `mcp-linkedin` no `claude_desktop_config.json` por:
+
+```json
+{
+  "mcpServers": {
+    "mcp-linkedin": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--env-file", "C:\\caminho\\para\\mcp-linkedin\\.env",
+               "-v", "C:\\caminho\\para\\imagens:/imagens:ro", "mcp-linkedin"]
+    }
+  }
+}
+```
+
+O `-v` é opcional: ele deixa o container ler uma pasta de imagens do PC. Nesse caso, peça ao Claude para usar o caminho de dentro do container, por exemplo `/imagens/print.png`.
+
 ## Manutenção
 
 ### Token do LinkedIn venceu (a cada 60 dias)
@@ -268,6 +297,7 @@ Cada mudança na `main` vira deploy novo sozinha na Vercel, inclusive mudanças 
 | `npm run inspector` | abre o MCP Inspector com o modo local |
 | `npm run dev:http` | roda o modo remoto no PC, em `http://localhost:3000` (precisa de `MCP_SENHA` no `.env`) |
 | `npm run typecheck` | confere os tipos do TypeScript |
+| `npm run smoke` | liga o servidor e confere se as 3 tools aparecem (não chama o LinkedIn) |
 
 ### Testar o modo remoto no PC
 
@@ -285,6 +315,18 @@ Com `MCP_SENHA` no seu `.env`, rode `npm run dev:http` e abra `http://localhost:
 | `src/http-local.ts` | roda o modo remoto no PC, para testes |
 | `api/index.ts` | porta de entrada na Vercel |
 | `vercel.json` | manda todos os endereços para `api/index.ts` |
-| `public/` | arquivos estáticos (só o `robots.txt`) |
+| `public/` | arquivos estáticos (landing page e `robots.txt`) |
+| `Dockerfile` | imagem do modo local (stdio) |
+| `.github/workflows/ci.yml` | CI: typecheck, smoke test e build do Docker |
+| `scripts/smoke-test.mjs` | teste rápido do servidor |
 
 Detalhe importante: no modo local o servidor só escreve em `console.error`, porque no MCP via stdio o `console.log` quebra a comunicação.
+
+### CI (GitHub Actions)
+
+A cada pull request e a cada push na `main`, o GitHub Actions roda `.github/workflows/ci.yml`:
+
+1. **Typecheck** em Node 22 e 24: `npm ci`, `npm run typecheck` e o smoke test.
+2. **Docker**: constrói a imagem e roda o smoke test dentro do container.
+
+Se algo falhar, o PR mostra um X vermelho. Para impedir merge com CI vermelho, ligue em *Settings → Branches → Branch protection rules* a opção *Require status checks to pass* e marque os jobs do CI.

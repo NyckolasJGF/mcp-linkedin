@@ -1,0 +1,14 @@
+# Nada disso precisa ir para dentro da imagem.
+node_modules
+.env
+.env.*
+!.env.example
+.git
+.github
+.vercel
+public
+api
+scripts
+*.md
+Dockerfile
+.dockerignore
