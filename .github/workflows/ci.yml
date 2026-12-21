@@ -1,0 +1,50 @@
+# CI: roda a cada pull request e a cada push na main.
+# Se algum passo falhar, o PR mostra um X vermelho antes de chegar na Vercel.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    name: Typecheck (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Servidor liga e lista as 3 tools
+        run: node scripts/smoke-test.mjs
+
+  docker:
+    name: Build da imagem Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: mcp-linkedin:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Container liga e lista as 3 tools
+        run: node scripts/smoke-test.mjs docker run -i --rm mcp-linkedin:ci
